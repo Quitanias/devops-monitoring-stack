@@ -175,7 +175,7 @@ make forward-prometheus # Prometheus on http://localhost:9090
 
 ## Kubernetes Manifests
 
-The deployment is managed with **Kustomize**. The `kustomization.yaml` file overrides the image at deploy time, allowing Jenkins to update only the image tag without touching the base manifests.
+The deployment is managed with **Kustomize**. The `kustomization.yaml` file overrides the image at deploy time, allowing Jenkins to update only the image tag without touching the base manifests. The tag is the Jenkins `BUILD_NUMBER`: a monotonic value that can be traced to a build and rolled back to, unlike `latest`.
 
 The manifests include:
 - `deployment.yaml`: Defines the application pods
@@ -186,8 +186,8 @@ The manifests include:
 # infra/k8s/kustomization.yaml
 images:
   - name: app
-    newName: quitanias/app
-    newTag: latest  # Updated automatically by Jenkins via `kustomize edit set image`
+    newName: quitanias/app-devops-monitoring-stack
+    newTag: "18"  # bumped by Jenkins (`kustomize edit set image`), never "latest"
 ```
 
 To apply manually:
@@ -195,3 +195,26 @@ To apply manually:
 ```bash
 kubectl apply -k infra/k8s/
 ```
+
+---
+
+## CI
+
+Every push and pull request runs:
+
+1. `pytest` against the FastAPI app and `ruff` on `app/`;
+2. `kustomize build` of `infra/k8s` with a pinned kustomize version, asserting the Deployment,
+   Service and ServiceMonitor are rendered;
+3. a Docker build of the application image.
+
+The Jenkinsfile remains the CD path for the lab (build, push, bump the image tag in the overlay),
+so there are two pipelines by design — see `docs/adr/0001-jenkins-for-ci-argocd-for-cd.md`.
+
+## Architecture decisions
+
+The choices behind the split between CI and GitOps, Kustomize over Helm, and the ServiceMonitor
+scrape contract are recorded in [`docs/adr/`](docs/adr/).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

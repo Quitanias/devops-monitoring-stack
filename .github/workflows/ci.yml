@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  test:
+    name: Tests and lint
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff==0.17.6
+
+      - name: Lint
+        run: ruff check --select E4,E7,E9,F,I src tests
+
+      - name: Run tests
+        run: pytest -q
+
+  manifests:
+    name: Manifests and image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      # `kubectl`/`kustomize` preinstalled on the runner changes without notice.
+      # Pin the renderer so a CI failure means the manifests broke, not the tool.
+      - name: Install kustomize
+        run: |
+          curl -sSfLo kustomize.tar.gz \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.1/kustomize_v5.8.1_linux_amd64.tar.gz"
+          tar -xzf kustomize.tar.gz
+          ./kustomize version
+
+      - name: Render the Kustomize overlay
+        run: ./kustomize build infra/k8s > rendered.yaml
+
+      - name: Check the expected objects are rendered
+        run: |
+          grep -q "kind: Deployment" rendered.yaml
+          grep -q "kind: Service" rendered.yaml
+          grep -q "kind: ServiceMonitor" rendered.yaml
+
+      - name: Build the application image
+        run: docker build -t app:ci app

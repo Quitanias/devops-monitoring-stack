@@ -1,7 +1,8 @@
-from fastapi import FastAPI, Request
-from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
-from fastapi.responses import Response
 import time
+
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 app = FastAPI()
 
@@ -54,7 +55,7 @@ async def metrics_middleware(request: Request, call_next):
 
 @app.get("/status")
 def status():
-    return {"status": "CI/CD funcionando"}
+    return {"status": "ok"}
 
 
 @app.get("/data")
